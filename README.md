@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Inventário
 
-## Getting Started
+Sistema web de controle de produtos em estoque, com login, dados persistidos no Supabase e cadastro automático de produtos via scan + IA.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Next.js (App Router) + TypeScript + Tailwind CSS
+- Supabase (Postgres + Auth) via `@supabase/ssr`
+- OpenAI (`gpt-4o-mini`) para identificar produtos a partir de um código escaneado ou de uma foto
+- `html5-qrcode` para leitura de código de barras/QR pela câmera do navegador
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Configuração
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Crie um projeto Supabase (na Cloudfy ou onde preferir) e abra o **SQL Editor**.
+2. Rode o script [`supabase/schema.sql`](supabase/schema.sql) para criar a tabela `inventario_produtos`, o trigger de `updated_at` e as policies de Row Level Security. O prefixo `inventario_` identifica que as tabelas pertencem a este sistema, útil se o projeto Supabase for compartilhado com outras aplicações.
+3. Copie `.env.local.example` para `.env.local`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```bash
+   cp .env.local.example .env.local
+   ```
 
-## Learn More
+4. Preencha no `.env.local`:
+   - `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` — em Project Settings → API do seu Supabase.
+   - `OPENAI_API_KEY` — gere em [platform.openai.com/api-keys](https://platform.openai.com/api-keys). Sem essa chave, o cadastro manual de produtos continua funcionando normalmente; só o "Escanear produto" fica indisponível (mostra um erro claro pedindo a chave).
 
-To learn more about Next.js, take a look at the following resources:
+5. Instale as dependências e rode o projeto:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   ```bash
+   npm install
+   npm run dev
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+6. Acesse [http://localhost:3000](http://localhost:3000). Como todas as rotas exigem login, use a tela de "Criar conta" para gerar o primeiro usuário (por padrão o Supabase Auth já libera o login sem confirmação de email; se você habilitou confirmação por email no seu projeto, confirme o email antes de entrar).
 
-## Deploy on Vercel
+## Funcionalidades
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Login/logout com Supabase Auth (rotas protegidas por `src/proxy.ts`).
+- Cadastro de produtos com: produto, quantidade, estado, setor, responsável e observação (o `id` é numerado automaticamente pelo banco).
+- **Escanear produto**: usa a câmera para ler um código de barras/QR, ou permite tirar uma foto do item. A OpenAI identifica o produto e o item já é criado automaticamente no inventário — a página de edição abre em seguida com um aviso para revisar os campos (a IA pode errar o nome, setor, responsável etc. ficam em branco para você preencher).
+- Listagem com busca por produto, setor ou responsável, e cards com métricas rápidas (total de produtos, itens em estoque, itens que precisam de atenção).
+- Edição e exclusão de itens do inventário.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Estrutura
+
+- `src/lib/supabase/` — clientes Supabase para browser, server components e middleware.
+- `src/lib/openai.ts` — cliente OpenAI usado pelo scan.
+- `src/proxy.ts` — protege as rotas exigindo sessão autenticada (convenção "proxy" do Next.js 16, antigo `middleware.ts`).
+- `src/app/login/` — tela de login/cadastro e server actions de autenticação.
+- `src/app/(app)/layout.tsx` — shell do app (sidebar, topbar mobile, logout).
+- `src/app/(app)/page.tsx` — dashboard com a listagem do inventário.
+- `src/app/(app)/produtos/` — server actions de CRUD, formulário de produto e o scanner (`produtos/scanear/`).
+- `supabase/schema.sql` — schema SQL para rodar no Supabase.
+
+## Notas sobre o scan
+
+- A leitura de câmera (`getUserMedia`) exige HTTPS (ou `localhost`) — funciona em produção normalmente se o domínio tiver certificado válido.
+- Se a câmera não estiver disponível/permitida, a tela de scan sempre oferece um campo para digitar o código manualmente.
+- O modelo usado é o `gpt-4o-mini` (suporta texto e imagem); pode ser trocado em [`src/app/(app)/produtos/scan-actions.ts`](<src/app/(app)/produtos/scan-actions.ts>) caso queira usar outro modelo da OpenAI.
