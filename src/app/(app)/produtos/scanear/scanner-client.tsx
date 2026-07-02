@@ -126,46 +126,46 @@ export default function ScannerClient() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-lg px-6 py-8 sm:px-8 lg:py-10">
+    <div className="mx-auto w-full max-w-lg px-4 py-6 sm:px-8 sm:py-8 lg:py-10">
       <Link
         href="/"
-        className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-700"
+        className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
       >
         ← Voltar
       </Link>
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight text-slate-900">
+      <h1 className="mb-1 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl">
         Escanear produto
       </h1>
-      <p className="mb-6 text-sm text-slate-500">
+      <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">
         Aponte a câmera para um código de barras/QR, ou tire uma foto do
         produto para a IA identificar automaticamente.
       </p>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-black shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-black shadow-sm dark:border-slate-800">
         <div id={CONTAINER_ID} className="aspect-square w-full" />
       </div>
 
       {status === "scanning" && (
-        <p className="mt-3 text-center text-sm text-slate-500">
+        <p className="mt-3 text-center text-sm text-slate-500 dark:text-slate-400">
           Procurando código de barras ou QR...
         </p>
       )}
 
       {status === "processing" && (
-        <p className="mt-3 text-center text-sm font-medium text-indigo-600">
+        <p className="mt-3 text-center text-sm font-medium text-indigo-600 dark:text-indigo-400">
           Identificando produto com IA...
         </p>
       )}
 
       {status === "no-camera" && (
-        <div className="mt-3 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <div className="mt-3 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
           Não foi possível acessar a câmera{cameraError ? `: ${cameraError}` : "."}
           {" "}Você ainda pode digitar o código manualmente abaixo.
         </div>
       )}
 
       {error && (
-        <div className="mt-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="mt-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400">
           {error}
         </div>
       )}
@@ -179,8 +179,8 @@ export default function ScannerClient() {
         Tirar foto do produto
       </button>
 
-      <div className="mt-6 border-t border-slate-100 pt-5">
-        <label className="mb-1.5 block text-sm font-medium text-slate-700">
+      <div className="mt-6 border-t border-slate-100 pt-5 dark:border-slate-800">
+        <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
           Ou digite o código manualmente
         </label>
         <form
@@ -193,12 +193,12 @@ export default function ScannerClient() {
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
             placeholder="Código de barras / QR"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <button
             type="submit"
             disabled={status === "processing" || !manualCode}
-            className="shrink-0 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:opacity-50"
+            className="shrink-0 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-700 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
           >
             Usar
           </button>

@@ -41,7 +41,7 @@ export async function createProduto(
   }
 
   revalidatePath("/");
-  redirect("/");
+  redirect("/?msg=created");
 }
 
 export async function updateProduto(
@@ -69,7 +69,35 @@ export async function updateProduto(
   }
 
   revalidatePath("/");
-  redirect("/");
+  redirect("/?msg=updated");
+}
+
+export async function adjustQuantidade(id: number, delta: number) {
+  const supabase = await createClient();
+  const { data: current, error: fetchError } = await supabase
+    .from("inventario_produtos")
+    .select("quantidade")
+    .eq("id", id)
+    .single();
+
+  if (fetchError || !current) {
+    throw new Error(
+      "Erro ao buscar produto: " + (fetchError?.message ?? "desconhecido"),
+    );
+  }
+
+  const novaQuantidade = Math.max(0, current.quantidade + delta);
+
+  const { error } = await supabase
+    .from("inventario_produtos")
+    .update({ quantidade: novaQuantidade })
+    .eq("id", id);
+
+  if (error) {
+    throw new Error("Erro ao ajustar quantidade: " + error.message);
+  }
+
+  revalidatePath("/");
 }
 
 export async function deleteProduto(id: number) {

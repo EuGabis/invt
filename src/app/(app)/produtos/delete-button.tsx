@@ -15,7 +15,7 @@ export function DeleteButton({ id }: { id: number }) {
           startTransition(() => deleteProduto(id));
         }
       }}
-      className="text-sm text-red-600 hover:text-red-800 disabled:opacity-50"
+      className="text-sm font-medium text-red-600 hover:text-red-500 disabled:opacity-50 dark:text-red-400 dark:hover:text-red-300"
     >
       {isPending ? "Excluindo..." : "Excluir"}
     </button>
