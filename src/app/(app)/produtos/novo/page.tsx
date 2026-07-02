@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { createProduto } from "../actions";
+import { getCategoriasExistentes } from "../data";
 import { ProdutoForm } from "../produto-form";
 
-export default function NovoProdutoPage() {
+export default async function NovoProdutoPage() {
+  const categoriasExistentes = await getCategoriasExistentes();
+
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-8 sm:py-8 lg:py-10">
       <Link
@@ -17,7 +20,7 @@ export default function NovoProdutoPage() {
       <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">
         Preencha os dados para adicionar um item ao inventário.
       </p>
-      <ProdutoForm action={createProduto} />
+      <ProdutoForm action={createProduto} categoriasExistentes={categoriasExistentes} />
     </div>
   );
 }

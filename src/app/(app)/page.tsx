@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Toast } from "@/components/toast";
+import { ESTADOS, type Movimentacao, type Produto } from "@/lib/types";
+import { getCategoriasExistentes } from "./produtos/data";
 import { DeleteButton } from "./produtos/delete-button";
 import { QuantidadeStepper } from "./produtos/quantidade-stepper";
-import type { Produto } from "@/lib/types";
 
 const ESTADO_STYLES: Record<string, string> = {
   Novo: "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-400/20",
@@ -23,12 +24,30 @@ const TOAST_MESSAGES: Record<string, string> = {
   updated: "Produto atualizado com sucesso.",
 };
 
+function estoqueBaixo(produto: Produto) {
+  return produto.estoque_minimo > 0 && produto.quantidade <= produto.estoque_minimo;
+}
+
+function formatarDataCurta(iso: string) {
+  return new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; msg?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    categoria?: string;
+    estado?: string;
+    msg?: string;
+  }>;
 }) {
-  const { q, msg } = await searchParams;
+  const { q, categoria, estado, msg } = await searchParams;
   const supabase = await createClient();
 
   let query = supabase
@@ -41,15 +60,36 @@ export default async function Home({
       `produto.ilike.%${q}%,setor.ilike.%${q}%,responsavel.ilike.%${q}%`,
     );
   }
+  if (categoria) {
+    query = query.eq("categoria", categoria);
+  }
+  if (estado) {
+    query = query.eq("estado", estado);
+  }
 
-  const { data, error } = await query;
+  const [{ data, error }, categoriasExistentes, { data: atividade }] =
+    await Promise.all([
+      query,
+      getCategoriasExistentes(),
+      supabase
+        .from("inventario_movimentacoes")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(8),
+    ]);
+
   const produtos = (data ?? []) as Produto[];
 
   const totalItens = produtos.length;
   const totalQuantidade = produtos.reduce((sum, p) => sum + p.quantidade, 0);
-  const precisamAtencao = produtos.filter((p) =>
-    ATENCAO.has(p.estado),
-  ).length;
+  const precisamAtencao = produtos.filter((p) => ATENCAO.has(p.estado)).length;
+  const estoqueBaixoCount = produtos.filter(estoqueBaixo).length;
+
+  const filtrosAtivos = new URLSearchParams();
+  if (q) filtrosAtivos.set("q", q);
+  if (categoria) filtrosAtivos.set("categoria", categoria);
+  if (estado) filtrosAtivos.set("estado", estado);
+  const exportarHref = `/produtos/exportar${filtrosAtivos.toString() ? `?${filtrosAtivos.toString()}` : ""}`;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8 lg:py-10">
@@ -66,7 +106,14 @@ export default async function Home({
             Gerencie o inventário de produtos da empresa.
           </p>
         </div>
-        <div className="flex w-full items-center gap-3 sm:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+          <Link
+            href={exportarHref}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:flex-none"
+          >
+            <DownloadIcon className="h-4 w-4" />
+            Exportar CSV
+          </Link>
           <Link
             href="/produtos/scanear"
             className="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 sm:flex-none"
@@ -84,7 +131,7 @@ export default async function Home({
         </div>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Produtos cadastrados"
           value={totalItens}
@@ -96,6 +143,12 @@ export default async function Home({
           icon={LayersIcon}
         />
         <StatCard
+          label="Estoque baixo"
+          value={estoqueBaixoCount}
+          icon={TrendDownIcon}
+          accent={estoqueBaixoCount > 0 ? "warning" : "default"}
+        />
+        <StatCard
           label="Precisam de atenção"
           value={precisamAtencao}
           icon={AlertIcon}
@@ -104,21 +157,77 @@ export default async function Home({
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-5">
-          <form className="relative w-full max-w-xs">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+        <form className="flex flex-wrap items-end gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-5">
+          <div className="relative min-w-[220px] flex-1">
+            <label className="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">
+              Buscar
+            </label>
+            <SearchIcon className="pointer-events-none absolute left-3 top-[38px] h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
               type="text"
               name="q"
               defaultValue={q}
-              placeholder="Buscar por produto, setor ou responsável..."
+              placeholder="Produto, setor ou responsável..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-950"
             />
-          </form>
-          <p className="text-xs text-slate-400 dark:text-slate-500">
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">
+              Categoria
+            </label>
+            <select
+              name="categoria"
+              defaultValue={categoria ?? ""}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            >
+              <option value="">Todas</option>
+              {categoriasExistentes.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">
+              Estado
+            </label>
+            <select
+              name="estado"
+              defaultValue={estado ?? ""}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            >
+              <option value="">Todos</option>
+              {ESTADOS.map((e) => (
+                <option key={e} value={e}>
+                  {e}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+          >
+            Filtrar
+          </button>
+
+          {(q || categoria || estado) && (
+            <Link
+              href="/"
+              className="text-sm font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+            >
+              Limpar
+            </Link>
+          )}
+
+          <p className="ml-auto self-center text-xs text-slate-400 dark:text-slate-500">
             {totalItens} {totalItens === 1 ? "produto" : "produtos"}
           </p>
-        </div>
+        </form>
 
         {error && (
           <p className="px-5 py-4 text-sm text-red-600 dark:text-red-400">
@@ -127,7 +236,7 @@ export default async function Home({
         )}
 
         {!error && produtos.length === 0 ? (
-          <EmptyState hasQuery={!!q} />
+          <EmptyState hasQuery={!!(q || categoria || estado)} />
         ) : (
           <>
             {/* Tabela — telas sm e maiores */}
@@ -154,14 +263,31 @@ export default async function Home({
                       <td className="px-5 py-3.5 font-mono text-xs text-slate-400 dark:text-slate-500">
                         #{produto.id}
                       </td>
-                      <td className="px-5 py-3.5 font-medium text-slate-900 dark:text-slate-100">
-                        {produto.produto}
+                      <td className="px-5 py-3.5">
+                        <p className="font-medium text-slate-900 dark:text-slate-100">
+                          {produto.produto}
+                        </p>
+                        {produto.categoria && (
+                          <p className="text-xs text-slate-400 dark:text-slate-500">
+                            {produto.categoria}
+                          </p>
+                        )}
                       </td>
                       <td className="px-5 py-3.5">
-                        <QuantidadeStepper
-                          id={produto.id}
-                          quantidade={produto.quantidade}
-                        />
+                        <div className="flex items-center gap-2">
+                          <QuantidadeStepper
+                            id={produto.id}
+                            quantidade={produto.quantidade}
+                          />
+                          {estoqueBaixo(produto) && (
+                            <span
+                              title={`Estoque mínimo: ${produto.estoque_minimo}`}
+                              className="inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-400/20"
+                            >
+                              baixo
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-3.5">
                         <span
@@ -210,6 +336,7 @@ export default async function Home({
                       </p>
                       <p className="font-mono text-xs text-slate-400 dark:text-slate-500">
                         #{produto.id}
+                        {produto.categoria ? ` · ${produto.categoria}` : ""}
                       </p>
                     </div>
                     <span
@@ -234,10 +361,17 @@ export default async function Home({
                   )}
 
                   <div className="flex items-center justify-between">
-                    <QuantidadeStepper
-                      id={produto.id}
-                      quantidade={produto.quantidade}
-                    />
+                    <div className="flex items-center gap-2">
+                      <QuantidadeStepper
+                        id={produto.id}
+                        quantidade={produto.quantidade}
+                      />
+                      {estoqueBaixo(produto) && (
+                        <span className="inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-400/20">
+                          baixo
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-4">
                       <Link
                         href={`/produtos/${produto.id}/editar`}
@@ -252,6 +386,50 @@ export default async function Home({
               ))}
             </ul>
           </>
+        )}
+      </div>
+
+      <div className="mt-6 rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <ClockIcon className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            Atividade recente
+          </p>
+        </div>
+        {!atividade || atividade.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-slate-400 dark:text-slate-500">
+            Nenhuma movimentação registrada ainda.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {(atividade as Movimentacao[]).map((mov) => (
+              <li
+                key={mov.id}
+                className="flex items-center justify-between gap-4 px-5 py-3 text-sm"
+              >
+                <div className="min-w-0">
+                  {mov.produto_id ? (
+                    <Link
+                      href={`/produtos/${mov.produto_id}/editar`}
+                      className="font-medium text-slate-800 hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400"
+                    >
+                      {mov.produto_nome}
+                    </Link>
+                  ) : (
+                    <span className="font-medium text-slate-500 dark:text-slate-400">
+                      {mov.produto_nome}
+                    </span>
+                  )}
+                  <p className="truncate text-slate-500 dark:text-slate-400">
+                    {mov.descricao}
+                  </p>
+                </div>
+                <span className="shrink-0 whitespace-nowrap text-xs text-slate-400 dark:text-slate-500">
+                  {formatarDataCurta(mov.created_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>
@@ -271,21 +449,21 @@ function StatCard({
 }) {
   const isWarning = accent === "warning";
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:gap-4 sm:p-5">
       <div
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 ${
           isWarning
             ? "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
             : "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
         }`}
       >
-        <Icon className="h-5 w-5" />
+        <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
       </div>
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+      <div className="min-w-0">
+        <p className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400 sm:text-xs">
           {label}
         </p>
-        <p className="mt-0.5 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+        <p className="mt-0.5 text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">
           {value}
         </p>
       </div>
@@ -301,7 +479,7 @@ function EmptyState({ hasQuery }: { hasQuery: boolean }) {
       </div>
       <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
         {hasQuery
-          ? "Nenhum produto encontrado para essa busca."
+          ? "Nenhum produto encontrado para esse filtro."
           : "Nenhum produto cadastrado ainda."}
       </p>
       {!hasQuery && (
@@ -344,6 +522,42 @@ function ScanIcon({ className }: { className?: string }) {
         strokeLinecap="round"
         strokeLinejoin="round"
         d="M4 7V5a1 1 0 0 1 1-1h2M4 17v2a1 1 0 0 0 1 1h2m10-14h2a1 1 0 0 1 1 1v2m-3 12h2a1 1 0 0 0 1-1v-2M4 12h16"
+      />
+    </svg>
+  );
+}
+
+function DownloadIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      className={className}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      className={className}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
       />
     </svg>
   );
@@ -398,6 +612,24 @@ function LayersIcon({ className }: { className?: string }) {
         strokeLinecap="round"
         strokeLinejoin="round"
         d="m12 3 9 4.9-9 4.9-9-4.9L12 3Zm-9 9 9 4.9 9-4.9M3 16.1 12 21l9-4.9"
+      />
+    </svg>
+  );
+}
+
+function TrendDownIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      className={className}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3 7l6.5 6.5 4-4L21 17m0 0h-5.5M21 17v-5.5"
       />
     </svg>
   );

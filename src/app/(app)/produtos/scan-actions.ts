@@ -4,8 +4,11 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOpenAIClient } from "@/lib/openai";
 import { ESTADOS } from "@/lib/types";
+import { logMovimentacao } from "./movimentacoes";
 
 export type ScanState = { error: string | null };
+
+const CODIGO_INTERNO_REGEX = /^INV-(\d+)$/;
 
 type Sugestao = {
   produto: string;
@@ -40,7 +43,7 @@ function parseSugestao(raw: string): Sugestao {
   };
 }
 
-async function salvarSugestao(sugestao: Sugestao) {
+async function salvarSugestao(sugestao: Sugestao, origem: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("inventario_produtos")
@@ -52,6 +55,13 @@ async function salvarSugestao(sugestao: Sugestao) {
     throw new Error("Erro ao salvar produto: " + (error?.message ?? "desconhecido"));
   }
 
+  await logMovimentacao(supabase, {
+    produtoId: data.id,
+    produtoNome: sugestao.produto,
+    tipo: "criacao",
+    descricao: `Produto criado via IA (${origem}).`,
+  });
+
   return data.id as number;
 }
 
@@ -62,6 +72,25 @@ export async function createProdutoFromCode(
   const code = (formData.get("code") as string)?.trim();
   if (!code) {
     return { error: "Código não informado." };
+  }
+
+  // Etiquetas geradas pelo próprio sistema (INV-<id>) apontam direto para o
+  // produto existente, sem gastar uma chamada de IA.
+  const internoMatch = code.match(CODIGO_INTERNO_REGEX);
+  if (internoMatch) {
+    const id = Number(internoMatch[1]);
+    const supabase = await createClient();
+    const { data: produto } = await supabase
+      .from("inventario_produtos")
+      .select("id")
+      .eq("id", id)
+      .single();
+
+    if (produto) {
+      redirect(`/produtos/${id}/editar?found=1`);
+    }
+    // Etiqueta de um produto que não existe mais (ex: já foi excluído) —
+    // cai para o fluxo normal de identificação por IA abaixo.
   }
 
   let id: number;
@@ -87,7 +116,7 @@ export async function createProdutoFromCode(
       .filter(Boolean)
       .join(" · ");
 
-    id = await salvarSugestao(sugestao);
+    id = await salvarSugestao(sugestao, "código escaneado");
   } catch (e) {
     return {
       error: e instanceof Error ? e.message : "Erro ao identificar o produto.",
@@ -131,7 +160,7 @@ export async function createProdutoFromPhoto(
     if (!raw) throw new Error("A IA não retornou uma resposta.");
 
     const sugestao = parseSugestao(raw);
-    id = await salvarSugestao(sugestao);
+    id = await salvarSugestao(sugestao, "foto");
   } catch (e) {
     return {
       error: e instanceof Error ? e.message : "Erro ao identificar o produto.",

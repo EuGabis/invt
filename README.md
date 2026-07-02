@@ -35,21 +35,29 @@ Sistema web de controle de produtos em estoque, com login, dados persistidos no 
 ## Funcionalidades
 
 - Login/logout com Supabase Auth (rotas protegidas por `src/proxy.ts`).
-- Cadastro de produtos com: produto, quantidade, estado, setor, responsável e observação (o `id` é numerado automaticamente pelo banco).
-- **Escanear produto**: usa a câmera para ler um código de barras/QR, ou permite tirar uma foto do item. A OpenAI identifica o produto e o item já é criado automaticamente no inventário — a página de edição abre em seguida com um aviso para revisar os campos (a IA pode errar o nome, setor, responsável etc. ficam em branco para você preencher).
-- Listagem com busca por produto, setor ou responsável, e cards com métricas rápidas (total de produtos, itens em estoque, itens que precisam de atenção).
-- Edição e exclusão de itens do inventário.
+- Cadastro de produtos com: produto, quantidade, estado, categoria, estoque mínimo, setor, responsável e observação (o `id` é numerado automaticamente pelo banco).
+- **Escanear produto**: usa a câmera para ler um código de barras/QR, ou permite tirar uma foto do item. A OpenAI identifica o produto e o item já é criado automaticamente no inventário — a página de edição abre em seguida com um aviso para revisar os campos. Etiquetas geradas pelo próprio sistema (`INV-<id>`) abrem o produto direto, sem gastar chamada de IA.
+- **Etiqueta QR por produto**: cada produto tem uma etiqueta com QR code própria (`/produtos/[id]/etiqueta`), pronta para imprimir e colar no item físico — escanear depois abre o produto direto.
+- **Histórico de movimentações**: toda criação, edição, ajuste de quantidade e exclusão fica registrada com data e usuário, visível no dashboard ("Atividade recente") e na página de cada produto.
+- **Estoque mínimo e alertas**: defina uma quantidade mínima por produto; abaixo dela o item aparece marcado como "estoque baixo" na listagem e conta no card de alerta do dashboard.
+- **Categorias e filtros**: campo de categoria (com sugestões das já usadas) e filtros por categoria/estado no dashboard, além da busca por texto.
+- **Exportar CSV**: exporta a lista filtrada atual para uma planilha (`;` como separador, compatível com Excel PT-BR).
+- Ajuste rápido de quantidade (+/-) direto na listagem, com atualização otimista.
+- Dark mode (persistido em cookie) e layout responsivo com menu em gaveta no mobile.
 
 ## Estrutura
 
 - `src/lib/supabase/` — clientes Supabase para browser, server components e middleware.
 - `src/lib/openai.ts` — cliente OpenAI usado pelo scan.
+- `src/lib/theme.ts` / `src/lib/theme-server.ts` — tipos e leitura do cookie de tema (dark/light).
 - `src/proxy.ts` — protege as rotas exigindo sessão autenticada (convenção "proxy" do Next.js 16, antigo `middleware.ts`).
 - `src/app/login/` — tela de login/cadastro e server actions de autenticação.
-- `src/app/(app)/layout.tsx` — shell do app (sidebar, topbar mobile, logout).
-- `src/app/(app)/page.tsx` — dashboard com a listagem do inventário.
-- `src/app/(app)/produtos/` — server actions de CRUD, formulário de produto e o scanner (`produtos/scanear/`).
-- `supabase/schema.sql` — schema SQL para rodar no Supabase.
+- `src/app/(app)/layout.tsx` + `app-shell.tsx` — shell do app (sidebar, drawer mobile, tema, logout).
+- `src/app/(app)/page.tsx` — dashboard: listagem, filtros, estatísticas e atividade recente.
+- `src/app/(app)/produtos/` — server actions de CRUD, formulário, scanner (`scanear/`) e exportação CSV (`exportar/`).
+- `src/app/(app)/produtos/movimentacoes.ts` — helper que registra o histórico de auditoria.
+- `src/app/produtos/[id]/etiqueta/` — página de etiqueta/QR imprimível (fora do shell do app, de propósito).
+- `supabase/schema.sql` — schema SQL para rodar no Supabase (idempotente — pode rodar de novo com segurança).
 
 ## Notas sobre o scan
 

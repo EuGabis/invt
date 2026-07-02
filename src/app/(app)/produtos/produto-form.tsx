@@ -11,16 +11,19 @@ const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500";
 const labelClass =
   "mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300";
+const hintClass = "mt-1 text-xs text-slate-400 dark:text-slate-500";
 
 export function ProdutoForm({
   produto,
   action,
+  categoriasExistentes = [],
 }: {
   produto?: Produto;
   action: (
     prevState: ProdutoFormState,
     formData: FormData,
   ) => Promise<ProdutoFormState>;
+  categoriasExistentes?: string[];
 }) {
   const [state, formAction, pending] = useActionState(action, initialState);
 
@@ -66,6 +69,38 @@ export function ProdutoForm({
               </option>
             ))}
           </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label className={labelClass}>Categoria</label>
+          <input
+            type="text"
+            name="categoria"
+            list="categorias-existentes"
+            placeholder="Ex: Eletrônicos"
+            defaultValue={produto?.categoria ?? ""}
+            className={inputClass}
+          />
+          <datalist id="categorias-existentes">
+            {categoriasExistentes.map((categoria) => (
+              <option key={categoria} value={categoria} />
+            ))}
+          </datalist>
+        </div>
+        <div>
+          <label className={labelClass}>Estoque mínimo</label>
+          <input
+            type="number"
+            name="estoque_minimo"
+            min={0}
+            defaultValue={produto?.estoque_minimo ?? 0}
+            className={inputClass}
+          />
+          <p className={hintClass}>
+            Deixe 0 para não receber alerta de estoque baixo.
+          </p>
         </div>
       </div>
 
